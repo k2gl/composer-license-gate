@@ -12,13 +12,16 @@ use Composer\Installer\PackageEvent;
 use Composer\Installer\PackageEvents;
 use Composer\IO\IOInterface;
 use Composer\Package\CompletePackageInterface;
+use Composer\Package\PackageInterface;
 use Composer\Plugin\PluginInterface;
+use Composer\Script\Event;
+use Composer\Script\ScriptEvents;
 use K2gl\ComposerLicenseGate\Exception\LicenseViolationException;
 
 /**
  * Checks each package's declared license against the policy as Composer installs
- * or updates it, reporting the result — and, under `enforce` mode, failing the
- * install on a violation.
+ * or updates it, then checks the remaining packages before the command ends.
+ * Under `enforce` mode, a violation fails the command.
  *
  * Configure via `extra.k2gl-license-gate` (see {@see Policy}).
  */
@@ -30,11 +33,15 @@ final class Plugin implements PluginInterface, EventSubscriberInterface
 
     private LicenseChecker $checker;
 
+    /** @var array<string, true> */
+    private array $checked = [];
+
     public function activate(Composer $composer, IOInterface $io): void
     {
         $this->io = $io;
         $this->policy = Policy::fromExtra($composer->getPackage()->getExtra());
         $this->checker = new LicenseChecker($this->policy);
+        $this->checked = [];
     }
 
     public function deactivate(Composer $composer, IOInterface $io): void {}
@@ -47,6 +54,8 @@ final class Plugin implements PluginInterface, EventSubscriberInterface
         return [
             PackageEvents::POST_PACKAGE_INSTALL => 'onPackage',
             PackageEvents::POST_PACKAGE_UPDATE => 'onPackage',
+            ScriptEvents::POST_INSTALL_CMD => 'checkInstalledPackages',
+            ScriptEvents::POST_UPDATE_CMD => 'checkInstalledPackages',
         ];
     }
 
@@ -62,12 +71,35 @@ final class Plugin implements PluginInterface, EventSubscriberInterface
             default => null,
         };
 
-        if ($package === null) {
+        if ($package !== null) {
+            $this->checkPackage($package);
+        }
+    }
+
+    public function checkInstalledPackages(Event $event): void
+    {
+        if ($this->policy->isOff()) {
             return;
         }
+
+        $repository = $event->getComposer()->getRepositoryManager()->getLocalRepository();
+
+        foreach ($repository->getCanonicalPackages() as $package) {
+            if (! isset($this->checked[$package->getName()])) {
+                $this->checkPackage($package);
+            }
+        }
+
+        $this->checked = [];
+    }
+
+    private function checkPackage(PackageInterface $package): void
+    {
+        $name = $package->getName();
         // getLicense() lives on CompletePackageInterface, not the base PackageInterface.
         $licenses = $package instanceof CompletePackageInterface ? array_values($package->getLicense()) : [];
-        $this->report($package->getName(), $this->checker->check($package->getName(), $licenses));
+        $this->report($name, $this->checker->check($name, $licenses));
+        $this->checked[$name] = true;
     }
 
     private function report(string $package, LicenseResult $result): void

@@ -69,9 +69,11 @@ Under `warn`, the same line is printed but the install continues.
 - A dual-licensed package (e.g. `MIT OR GPL-3.0`) is read conservatively: if any
   of its licenses is disallowed, it's flagged. Accept it deliberately with
   `allow-packages` once you've confirmed you're using it under the allowed option.
-- Checks run per package as Composer installs or updates it, so only the packages
-  actually being changed are checked — a full audit happens naturally on a clean
-  `composer install`.
+- Composer checks packages as it installs or updates them, then checks any
+  remaining installed packages before completing the command. A repeated
+  `composer install` applies the current policy even when the lock file and
+  installed versions stay the same. The plugin uses Composer's script events,
+  so enable scripts when you need the check to run.
 
 ## Requirements
 
