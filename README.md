@@ -80,6 +80,10 @@ Under `warn`, the same line is printed but the install continues.
 - PHP 8.1+
 - Composer 2 (`composer-plugin-api ^2.0`)
 
+## Further reading
+
+- [Enforcing a dependency license policy in CI](docs/ci-policy.md)
+
 ## License
 
 MIT
